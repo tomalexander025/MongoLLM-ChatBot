@@ -3,7 +3,6 @@
 Natural-language EDA, analysis & prediction over your MongoDB collection — powered by local Ollama models.
 
 ---
-
 ## Architecture
 
 ```
