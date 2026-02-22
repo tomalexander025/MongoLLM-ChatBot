@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MongoDB · LLM Analyst</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:      #08090c;
+    --surface: #0f1117;
+    --border:  #1e2130;
+    --accent:  #00e5a0;
+    --accent2: #7c6af7;
+    --warn:    #f59e0b;
+    --text:    #d4d8e8;
+    --muted:   #5a6072;
+    --red:     #f87171;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  /* ── Layout ── */
+  .app { display: flex; height: 100vh; overflow: hidden; }
+
+  .sidebar {
+    width: 260px;
+    min-width: 260px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow-y: auto;
+  }
+
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar-logo {
+    padding: 20px 18px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-logo h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: -0.3px;
+  }
+  .sidebar-logo p {
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .nav-section { padding: 12px 0; }
+  .nav-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    padding: 0 18px 8px;
+  }
+  .nav-btn {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 18px;
+    cursor: pointer;
+    color: var(--muted);
+    border: none; background: none; width: 100%;
+    text-align: left; font-family: inherit; font-size: 12.5px;
+    transition: all 0.15s;
+    border-left: 2px solid transparent;
+  }
+  .nav-btn:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .nav-btn.active {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: rgba(0,229,160,0.05);
+  }
+  .nav-icon { font-size: 14px; width: 18px; text-align: center; }
+
+  /* ── Connection Panel ── */
+  .conn-panel {
+    padding: 14px 18px;
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+  }
+  .conn-status {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11px; color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted); flex-shrink: 0;
+  }
+  .dot.online { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .dot.error  { background: var(--red); }
+
+  label { display: block; color: var(--muted); font-size: 10px; letter-spacing: .8px; margin-bottom: 4px; }
+  input, select {
+    width: 100%; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 4px;
+    color: var(--text); font-family: inherit; font-size: 12px;
+    padding: 7px 10px; margin-bottom: 10px;
+    outline: none; transition: border-color 0.2s;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 16px; border-radius: 4px; border: none;
+    cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 500;
+    transition: all 0.15s;
+  }
+  .btn-primary {
+    background: var(--accent); color: #08090c; width: 100%;
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Header ── */
+  .page-header {
+    padding: 18px 28px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .page-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 20px; font-weight: 800; color: #fff;
+  }
+  .page-badge {
+    font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    padding: 3px 8px; border-radius: 3px;
+    background: rgba(0,229,160,0.12); color: var(--accent);
+    border: 1px solid rgba(0,229,160,0.25);
+    text-transform: uppercase;
+  }
+
+  /* ── Content area ── */
+  .content {
+    flex: 1; overflow-y: auto; padding: 24px 28px;
+  }
+
+  /* ── Chat ── */
+  .chat-wrap { display: flex; flex-direction: column; height: 100%; gap: 0; }
+  .messages  { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 12px; }
+
+  .msg { display: flex; gap: 12px; align-items: flex-start; }
+  .msg.user { flex-direction: row-reverse; }
+
+  .msg-avatar {
+    width: 28px; height: 28px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; flex-shrink: 0;
+  }
+  .msg.user .msg-avatar  { background: var(--accent2); }
+  .msg.bot  .msg-avatar  { background: rgba(0,229,160,0.15); border: 1px solid rgba(0,229,160,0.3); }
+
+  .msg-body {
+    max-width: 78%; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px 16px; line-height: 1.7;
+  }
+  .msg.user .msg-body { background: rgba(124,106,247,0.12); border-color: rgba(124,106,247,0.25); }
+
+  .msg-body pre {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 12px; margin-top: 10px;
+    overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-word;
+  }
+
+  .chat-input-row {
+    display: flex; gap: 8px; padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .chat-input {
+    flex: 1; resize: none; height: 44px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); font-family: inherit;
+    font-size: 13px; padding: 10px 14px; outline: none;
+    transition: border-color 0.2s;
+  }
+  .chat-input:focus { border-color: var(--accent); }
+  .send-btn {
+    width: 44px; height: 44px; background: var(--accent);
+    border: none; border-radius: 6px; cursor: pointer;
+    font-size: 18px; color: #08090c; flex-shrink: 0;
+    transition: filter 0.15s;
+  }
+  .send-btn:hover { filter: brightness(1.1); }
+  .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── EDA Grid ── */
+  .eda-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px;
+  }
+  .card-title {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 12px;
+  }
+
+  .stat-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-key { color: var(--muted); }
+  .stat-val { color: var(--accent); font-weight: 500; }
+
+  .badge-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 3px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty-state {
+    text-align: center; padding: 60px 20px; color: var(--muted);
+  }
+  .empty-state .icon { font-size: 36px; margin-bottom: 12px; }
+  .empty-state p { font-size: 13px; }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .tab {
+    padding: 9px 18px; cursor: pointer; font-size: 12px; font-family: inherit;
+    background: none; border: none; color: var(--muted); border-bottom: 2px solid transparent;
+    transition: all 0.15s; margin-bottom: -1px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── Corr table ── */
+  .corr-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .corr-table th, .corr-table td {
+    padding: 6px 10px; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .corr-table th { background: rgba(255,255,255,0.03); color: var(--muted); font-weight: 500; }
+
+  .scrollable { overflow-x: auto; }
+
+  /* ── Toast ── */
+  .toast-wrap {
+    position: fixed; bottom: 24px; right: 24px;
+    display: flex; flex-direction: column; gap: 8px; z-index: 999;
+  }
+  .toast {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px 16px; font-size: 12.5px;
+    animation: slide-in 0.2s ease; max-width: 320px;
+  }
+  .toast.success { border-color: var(--accent); color: var(--accent); }
+  .toast.error   { border-color: var(--red); color: var(--red); }
+  @keyframes slide-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <h1>⬡ MongoLLM</h1>
+      <p>EDA · Analysis · Prediction</p>
+    </div>
+
+    <nav class="nav-section">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-btn active" onclick="setPage('chat')" id="nav-chat">
+        <span class="nav-icon">💬</span> Ask Anything
+      </button>
+      <button class="nav-btn" onclick="setPage('eda')" id="nav-eda">
+        <span class="nav-icon">📊</span> EDA Dashboard
+      </button>
+      <button class="nav-btn" onclick="setPage('narrative')" id="nav-narrative">
+        <span class="nav-icon">✍️</span> AI Narrative
+      </button>
+      <button class="nav-btn" onclick="setPage('predict')" id="nav-predict">
+        <span class="nav-icon">🔮</span> Predict
+      </button>
+    </nav>
+
+    <!-- Connection -->
+    <div class="conn-panel">
+      <div class="conn-status">
+        <div class="dot" id="conn-dot"></div>
+        <span id="conn-label">Not connected</span>
+      </div>
+      <label>MONGO URI</label>
+      <input id="uri" type="text" value="mongodb://localhost:27017" placeholder="mongodb://..."/>
+      <label>DATABASE</label>
+      <input id="dbname" type="text" placeholder="my_database"/>
+      <label>COLLECTION</label>
+      <input id="colname" type="text" placeholder="my_collection"/>
+      <button class="btn btn-primary" onclick="connect()" id="conn-btn">Connect</button>
+
+      <!-- Embedding progress -->
+      <div id="embed-panel" style="margin-top:14px;display:none;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+          <span style="font-size:10px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;">Embedding</span>
+          <span id="embed-pct" style="font-size:10px;color:var(--accent);font-weight:700;">0%</span>
+        </div>
+        <div style="background:var(--border);border-radius:3px;height:5px;overflow:hidden;">
+          <div id="embed-bar" style="height:100%;background:var(--accent);width:0%;transition:width 0.4s;border-radius:3px;box-shadow:0 0 8px var(--accent);"></div>
+        </div>
+        <div id="embed-msg" style="font-size:10px;color:var(--muted);margin-top:6px;line-height:1.5;">Starting…</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main">
+    <!-- CHAT PAGE -->
+    <div id="page-chat" class="content" style="display:flex; flex-direction:column; gap:0;">
+      <div class="page-header">
+        <span class="page-title">Ask Anything</span>
+        <span class="page-badge">LLM</span>
+      </div>
+      <div style="flex:1; overflow:hidden; padding:24px 28px; display:flex; flex-direction:column;">
+        <div class="messages" id="messages">
+          <div class="empty-state">
+            <div class="icon">🤖</div>
+            <p>Connect to MongoDB and start asking questions<br>about your data — EDA, trends, predictions...</p>
+          </div>
+        </div>
+        <div class="chat-input-row">
+          <textarea id="chat-input" class="chat-input" placeholder="Connect to MongoDB to get started…" onkeydown="handleKey(event)"></textarea>
+          <button class="send-btn" id="send-btn" onclick="sendChat()" disabled>↑</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- EDA PAGE -->
+    <div id="page-eda" style="display:none; flex-direction:column; height:100%;">
+      <div class="page-header">
+        <span class="page-title">EDA Dashboard</span>
+        <span class="page-badge">Exploratory</span>
+        <button class="btn btn-ghost" onclick="loadEDA()" style="margin-left:auto;">⟳ Refresh</button>
+      </div>
+      <div class="content" id="eda-content">
+        <div class="empty-state"><div class="icon">📊</div><p>Connect and click Refresh to run EDA</p></div>
+      </div>
+    </div>
+
+    <!-- NARRATIVE PAGE -->
+    <div id="page-narrative" style="display:none; flex-direction:column; height:100%;">
+      <div class="page-header">
+        <span class="page-title">AI Narrative</span>
+        <span class="page-badge">Generated</span>
+        <button class="btn btn-ghost" onclick="loadNarrative()" style="margin-left:auto;">⟳ Generate</button>
+      </div>
+      <div class="content" id="narrative-content">
+        <div class="empty-state"><div class="icon">✍️</div><p>Click Generate to get an AI-written analysis</p></div>
+      </div>
+    </div>
+
+    <!-- PREDICT PAGE -->
+    <div id="page-predict" style="display:none; flex-direction:column; height:100%;">
+      <div class="page-header">
+        <span class="page-title">Prediction</span>
+        <span class="page-badge">ML</span>
+      </div>
+      <div class="content" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card">
+          <div class="card-title">Prediction Request</div>
+          <label>Describe what you want to predict</label>
+          <textarea id="predict-input" style="width:100%;height:80px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:inherit;font-size:13px;padding:10px;outline:none;resize:vertical;"
+            placeholder="e.g. Predict customer churn based on purchase history&#10;e.g. Forecast monthly revenue&#10;e.g. Classify product categories"></textarea>
+          <br/>
+          <button class="btn btn-primary" style="width:auto;margin-top:10px;" onclick="runPredict()">▶ Run Prediction</button>
+        </div>
+        <div id="predict-result"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+const API = 'http://localhost:8000';
+let connected   = false;
+let embedDone   = false;
+let embedPoller = null;
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+function setPage(p) {
+  ['chat','eda','narrative','predict'].forEach(n => {
+    document.getElementById(`page-${n}`).style.display = 'none';
+    document.getElementById(`nav-${n}`).classList.remove('active');
+  });
+  document.getElementById(`page-${p}`).style.display = 'flex';
+  document.getElementById(`nav-${p}`).classList.add('active');
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function toast(msg, type='success') {
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+// ── Embedding progress poller ─────────────────────────────────────────────────
+function startEmbedPoller() {
+  clearInterval(embedPoller);
+  document.getElementById('embed-panel').style.display = 'block';
+
+  embedPoller = setInterval(async () => {
+    try {
+      const res  = await fetch(`${API}/embed/status`);
+      const s    = await res.json();
+
+      document.getElementById('embed-bar').style.width = s.progress + '%';
+      document.getElementById('embed-pct').textContent  = s.progress + '%';
+      document.getElementById('embed-msg').textContent  = s.message || '';
+
+      if (s.state === 'done') {
+        clearInterval(embedPoller);
+        embedDone = true;
+
+        // Update UI
+        document.getElementById('embed-pct').style.color = 'var(--accent)';
+        document.getElementById('embed-msg').style.color = 'var(--accent)';
+
+        // Unlock send button
+        document.getElementById('send-btn').disabled = false;
+        document.getElementById('chat-input').placeholder = 'Ask anything about your data…';
+
+        toast(`✓ Embeddings ready! ${s.message}`, 'success');
+
+      } else if (s.state === 'error') {
+        clearInterval(embedPoller);
+        document.getElementById('embed-msg').style.color = 'var(--red)';
+        toast('Embedding error: ' + s.message, 'error');
+      }
+    } catch(e) { /* ignore poll errors */ }
+  }, 1500);
+}
+
+// ── Connect ───────────────────────────────────────────────────────────────────
+async function connect() {
+  const uri    = document.getElementById('uri').value.trim();
+  const dbname = document.getElementById('dbname').value.trim();
+  const colname= document.getElementById('colname').value.trim();
+  if (!dbname || !colname) { toast('Enter database and collection names', 'error'); return; }
+
+  const btn = document.getElementById('conn-btn');
+  btn.disabled = true; btn.textContent = 'Connecting…';
+  embedDone = false;
+
+  try {
+    const res  = await fetch(`${API}/connect`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({uri, db_name: dbname, collection_name: colname})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Connection failed');
+
+    connected = true;
+    document.getElementById('conn-dot').className   = 'dot online';
+    document.getElementById('conn-label').textContent = `${dbname} · ${data.documents.toLocaleString()} docs`;
+
+    // Lock chat until embedding finishes
+    document.getElementById('send-btn').disabled    = true;
+    document.getElementById('chat-input').placeholder = '⏳ Wait for embedding to finish…';
+
+    // Show a welcome message in chat
+    appendMsg('bot',
+      `Connected to **${dbname}.${colname}** (${data.documents.toLocaleString()} documents).\n\n` +
+      `⏳ Embedding ${data.embed_rows} rows using **${EMBED_MODEL}**. ` +
+      `Watch the progress bar in the sidebar — you can ask questions once it reaches 100%.`
+    );
+
+    toast(`Connected! Embedding ${data.embed_rows} rows…`);
+
+    // Start polling
+    startEmbedPoller();
+
+  } catch(e) {
+    document.getElementById('conn-dot').className   = 'dot error';
+    document.getElementById('conn-label').textContent = 'Error';
+    toast(e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Connect';
+  }
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+const EMBED_MODEL = 'all-minilm:l6-v2';
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+}
+
+function appendMsg(role, text) {
+  const msgs = document.getElementById('messages');
+  msgs.querySelectorAll('.empty-state').forEach(el => el.remove());
+
+  const div  = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  const av = document.createElement('div');
+  av.className  = 'msg-avatar';
+  av.textContent = role === 'user' ? '👤' : '⬡';
+
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+
+  // Render code blocks
+  text.split(/(```[\s\S]*?```)/g).forEach(part => {
+    if (part.startsWith('```')) {
+      const pre = document.createElement('pre');
+      pre.textContent = part.replace(/^```\w*\n?/, '').replace(/```$/, '');
+      body.appendChild(pre);
+    } else if (part.trim()) {
+      const p = document.createElement('p');
+      p.style.whiteSpace = 'pre-wrap';
+      // Bold **text**
+      p.innerHTML = part.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      body.appendChild(p);
+    }
+  });
+
+  div.appendChild(av);
+  div.appendChild(body);
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendLoading() {
+  const msgs = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.className = 'msg bot';
+  div.id        = 'loading-msg';
+  div.innerHTML = `<div class="msg-avatar">⬡</div><div class="msg-body"><span class="spinner"></span> <span style="color:var(--muted);font-size:12px">Thinking…</span></div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+async function sendChat() {
+  if (!connected) { toast('Connect to MongoDB first', 'error'); return; }
+  if (!embedDone) { toast('⏳ Wait for embedding to finish first!', 'error'); return; }
+
+  const inp = document.getElementById('chat-input');
+  const q   = inp.value.trim();
+  if (!q) return;
+  inp.value = '';
+  document.getElementById('send-btn').disabled = true;
+
+  appendMsg('user', q);
+
+  // Create an empty bot bubble we'll stream tokens into
+  const msgs    = document.getElementById('messages');
+  msgs.querySelectorAll('.empty-state').forEach(el => el.remove());
+  const botDiv  = document.createElement('div');
+  botDiv.className = 'msg bot';
+  botDiv.innerHTML = `<div class="msg-avatar">⬡</div><div class="msg-body" id="stream-body"><span class="spinner"></span> <span style="color:var(--muted);font-size:12px">Thinking…</span></div>`;
+  msgs.appendChild(botDiv);
+  msgs.scrollTop = msgs.scrollHeight;
+
+  const bodyEl = document.getElementById('stream-body');
+  let   fullText = '';
+  let   firstToken = true;
+
+  try {
+    const res = await fetch(`${API}/ask/stream`, {
+      method:  'POST',
+      headers: {'Content-Type': 'application/json'},
+      body:    JSON.stringify({question: q}),
+    });
+
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let   buffer  = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const payload = line.slice(6).trim();
+        if (payload === '[DONE]') break;
+
+        try {
+          const { token } = JSON.parse(payload);
+          if (firstToken) {
+            bodyEl.innerHTML = '';  // clear spinner
+            firstToken = false;
+          }
+          fullText += token;
+          // Render markdown-ish: code blocks + bold
+          bodyEl.innerHTML = renderText(fullText);
+          msgs.scrollTop = msgs.scrollHeight;
+        } catch(_) {}
+      }
+    }
+  } catch(e) {
+    bodyEl.innerHTML = `<span style="color:var(--red)">Error: ${e.message}</span>`;
+  } finally {
+    document.getElementById('send-btn').disabled = false;
+    // Remove the id so it doesn't conflict with next message
+    bodyEl.removeAttribute('id');
+  }
+}
+
+function renderText(text) {
+  // Split on code fences and render inline
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  return escaped
+    .replace(/```[\w]*\n?([\s\S]*?)```/g, '<pre>$1</pre>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code style="background:rgba(0,0,0,0.3);padding:1px 5px;border-radius:3px">$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+// ── EDA ───────────────────────────────────────────────────────────────────────
+async function loadEDA() {
+  if (!connected) { toast('Connect first', 'error'); return; }
+  const el = document.getElementById('eda-content');
+  el.innerHTML = '<div class="empty-state"><span class="spinner"></span><p style="margin-top:12px">Running EDA…</p></div>';
+
+  try {
+    const res  = await fetch(`${API}/eda`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+    el.innerHTML = renderEDA(data);
+  } catch(e) {
+    el.innerHTML = `<div class="empty-state"><p style="color:var(--red)">${e.message}</p></div>`;
+  }
+}
+
+function renderEDA(d) {
+  const cols = d.columns || [], miss = d.missing || {};
+  const ns   = d.numeric_stats || {}, cs = d.categorical_stats || {}, corr = d.correlations || {};
+
+  let html = `<div style="margin-bottom:20px"><div class="eda-grid">
+    <div class="card"><div class="card-title">Overview</div>
+      <div class="stat-row"><span class="stat-key">Rows</span><span class="stat-val">${d.shape[0].toLocaleString()}</span></div>
+      <div class="stat-row"><span class="stat-key">Columns</span><span class="stat-val">${d.shape[1]}</span></div>
+      <div class="stat-row"><span class="stat-key">Numeric</span><span class="stat-val">${Object.keys(ns).length}</span></div>
+      <div class="stat-row"><span class="stat-key">Categorical</span><span class="stat-val">${Object.keys(cs).length}</span></div>
+    </div>
+    <div class="card"><div class="card-title">Missing Values</div>
+      ${Object.entries(miss).map(([c,v])=>`<div class="stat-row"><span class="stat-key">${c}</span><span class="stat-val" style="color:${v>0?'var(--warn)':'var(--accent)'}">${v}</span></div>`).join('')}
+    </div>
+    <div class="card"><div class="card-title">Columns</div>
+      <div class="badge-grid">${cols.map(c=>`<span class="badge">${c}</span>`).join('')}</div>
+    </div>
+  </div></div>`;
+
+  if (Object.keys(ns).length) {
+    html += `<div class="tabs" id="ns-tabs">` + Object.keys(ns).map((c,i)=>
+      `<button class="tab ${i===0?'active':''}" onclick="switchNSTab('${c}',this)">${c}</button>`).join('') + `</div>`;
+    Object.entries(ns).forEach(([col,s],i) => {
+      html += `<div id="ns-${col}" class="card eda-grid" style="${i===0?'':'display:none'};margin-bottom:16px">`;
+      ({mean:'Mean',median:'Median',std:'Std Dev',min:'Min',max:'Max',q25:'Q1 (25%)',q75:'Q3 (75%)',skew:'Skewness'});
+      Object.entries({mean:'Mean',median:'Median',std:'Std Dev',min:'Min',max:'Max',q25:'Q1 (25%)',q75:'Q3 (75%)',skew:'Skewness'}).forEach(([k,label])=>
+        html+=`<div class="stat-row"><span class="stat-key">${label}</span><span class="stat-val">${s[k]!=null?(+s[k]).toFixed(4):'—'}</span></div>`);
+      html += `</div>`;
+    });
+  }
+
+  if (Object.keys(cs).length) {
+    html += `<h3 style="font-size:11px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin:16px 0 10px">Categorical</h3><div class="eda-grid">`;
+    Object.entries(cs).forEach(([col,s])=>{
+      html+=`<div class="card"><div class="card-title">${col} · ${s.unique} unique</div>`;
+      Object.entries(s.top_values).forEach(([k,v])=>html+=`<div class="stat-row"><span class="stat-key">${k}</span><span class="stat-val">${v}</span></div>`);
+      html+=`</div>`;
+    });
+    html+=`</div>`;
+  }
+
+  const corrCols = Object.keys(corr);
+  if (corrCols.length) {
+    html+=`<h3 style="font-size:11px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin:20px 0 10px">Correlations</h3><div class="scrollable"><table class="corr-table"><thead><tr><th></th>`;
+    corrCols.forEach(c=>html+=`<th>${c}</th>`);
+    html+=`</tr></thead><tbody>`;
+    corrCols.forEach(row=>{
+      html+=`<tr><td style="color:var(--muted);font-weight:500">${row}</td>`;
+      corrCols.forEach(col=>{
+        const v=corr[col]?.[row],abs=v!=null?Math.abs(v):0;
+        const bg=v!=null?(v>0?`rgba(0,229,160,${(abs*.6).toFixed(2)})`:`rgba(248,113,113,${(abs*.6).toFixed(2)})`):'transparent';
+        html+=`<td style="background:${bg}">${v!=null?v.toFixed(2):'—'}</td>`;
+      });
+      html+=`</tr>`;
+    });
+    html+=`</tbody></table></div>`;
+  }
+
+  if (d.sample_rows?.length) {
+    html+=`<h3 style="font-size:11px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin:20px 0 10px">Sample Rows</h3><div class="scrollable"><table class="corr-table"><thead><tr>`;
+    Object.keys(d.sample_rows[0]).forEach(c=>html+=`<th>${c}</th>`);
+    html+=`</tr></thead><tbody>`;
+    d.sample_rows.forEach(row=>{html+=`<tr>`;Object.values(row).forEach(v=>html+=`<td>${v}</td>`);html+=`</tr>`;});
+    html+=`</tbody></table></div>`;
+  }
+  return html;
+}
+
+function switchNSTab(col, btn) {
+  document.querySelectorAll('.eda-grid[id^="ns-"]').forEach(el=>el.style.display='none');
+  document.querySelectorAll('#ns-tabs .tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(`ns-${col}`).style.display='';
+  btn.classList.add('active');
+}
+
+// ── Narrative ─────────────────────────────────────────────────────────────────
+async function loadNarrative() {
+  if (!connected) { toast('Connect first', 'error'); return; }
+  const el = document.getElementById('narrative-content');
+  el.innerHTML = '<div class="empty-state"><span class="spinner"></span><p style="margin-top:12px">Generating narrative… (30–90s)</p></div>';
+  try {
+    const res  = await fetch(`${API}/eda/narrative`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+    el.innerHTML = `<div class="card"><div class="card-title">AI Analysis Narrative</div><div style="line-height:1.9;white-space:pre-wrap">${data.narrative}</div></div>`;
+  } catch(e) {
+    el.innerHTML = `<div class="empty-state"><p style="color:var(--red)">${e.message}</p></div>`;
+  }
+}
+
+// ── Predict ───────────────────────────────────────────────────────────────────
+async function runPredict() {
+  if (!connected) { toast('Connect first', 'error'); return; }
+  if (!embedDone) { toast('⏳ Wait for embedding to finish first!', 'error'); return; }
+  const q = document.getElementById('predict-input').value.trim();
+  if (!q) { toast('Describe what to predict', 'error'); return; }
+
+  const el = document.getElementById('predict-result');
+  el.innerHTML = '<div class="empty-state"><span class="spinner"></span><p style="margin-top:12px">Planning ML model… (1–2 min)</p></div>';
+
+  try {
+    const res  = await fetch(`${API}/predict`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({question: q})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+    el.innerHTML = `
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">LLM Plan & Generated Code</div>
+        <pre style="white-space:pre-wrap;font-size:12px;line-height:1.7">${escHtml(data.llm_plan)}</pre>
+      </div>
+      ${data.exec_output?`<div class="card"><div class="card-title">Execution Output</div><pre style="white-space:pre-wrap;font-size:12px">${escHtml(data.exec_output)}</pre></div>`:''}`;
+  } catch(e) {
+    el.innerHTML = `<div class="empty-state"><p style="color:var(--red)">${e.message}</p></div>`;
+  }
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
